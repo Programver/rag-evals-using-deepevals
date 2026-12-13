@@ -6,7 +6,7 @@ readme = "README.md"
 authors = [
     { name = "Natabar Pradhan", email = "158312581+Programver@users.noreply.github.com" }
 ]
-requires-python = ">=3.11"
+requires-python = ">=3.11,<3.12"
 dependencies = [
     "chromadb>=1.5.9",
     "deepeval>=4.3.7",
@@ -17,6 +17,7 @@ dependencies = [
     "openai>=3.68.0",
     "pytest>=9.2.0",
     "python-dotenv>=1.2.4",
+    "sentence-transformers",
 ]
 
 [project.scripts]
