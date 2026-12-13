@@ -357,3 +357,282 @@ Recall: Out of everything relevant, how much was retrieved?
 END OF NOTES
 =====================================================
 """
+
+
+"""
+5. ENGINEERING CHALLENGES OF PRECISION AND RECALL
+   EVALUATION IN PRODUCTION RAG APPLICATIONS
+--------------------------------------------------
+
+The main challenge is the creation and maintenance of
+the Golden Dataset.
+
+A. MANUAL CREATION OF THE GOLDEN DATASET
+
+Suppose:
+- We have 800 document chunks.
+- We have 50 evaluation questions.
+- For each question, we manually identify the chunk numbers
+  containing the relevant answers.
+
+Problem:
+- A person has to manually examine the 800 chunks for
+  every question to identify the relevant chunks.
+- This is extremely tedious and time-consuming.
+- Creating a reliable Golden Dataset requires significant
+  manual effort.
+
+B. DOCUMENT UPDATES MAKE THE GOLDEN DATASET OUTDATED
+
+Suppose our original documents change or new documents
+are added.
+
+Problems:
+- We may need to rebuild the vector database.
+- Chunk boundaries and chunk numbers may change.
+- The answers to existing questions may now exist in
+  different chunks.
+- Therefore, the old Golden Dataset may no longer be valid.
+
+We may have to manually identify the relevant chunks
+and recreate the Golden Dataset again.
+
+C. CHANGING THE CHUNKING STRATEGY
+
+Suppose:
+- Our current Recall@K = 0.65.
+- We are not satisfied with this performance.
+- We want to experiment with different chunking strategies.
+
+Possible changes:
+- Increase or decrease chunk_size.
+- Increase or decrease chunk_overlap.
+
+Problem:
+- Changing the chunking strategy changes the boundaries
+  and content of individual chunks.
+- Therefore, the existing vector database must be rebuilt.
+- The previous Golden Dataset, which refers to old chunk
+  numbers, may no longer be valid.
+- We must manually identify the relevant chunks again
+  and recreate the Golden Dataset.
+
+This makes experimentation extremely expensive.
+
+D. WHY IS THIS NOT A GOOD PRODUCTION-LEVEL SOLUTION?
+
+Repeatedly creating Golden Datasets manually whenever:
+- Documents change.
+- New documents are added.
+- Chunking strategies change.
+
+is not a scalable engineering solution.
+
+It requires excessive manual effort and makes continuous
+evaluation difficult.
+
+CONCLUSION:
+Although manually created Golden Datasets can work in
+small or controlled experiments, this approach becomes
+difficult to maintain at production scale.
+
+Production RAG systems need more scalable and maintainable
+evaluation approaches.
+
+=====================================================
+END OF NOTES
+=====================================================
+"""
+
+"""
+6. SOLUTION: CONTEXTUAL RECALL (DeepEval)
+-----------------------------------------
+
+PROBLEM WITH THE OLD APPROACH:
+- Traditional Recall@K requires storing the relevant chunk
+  numbers for every question in the Golden Dataset.
+- Changing the chunking strategy changes chunk boundaries
+  and chunk numbers.
+- Therefore, the Golden Dataset needs to be recreated.
+
+NEW APPROACH: STORE IDEAL ANSWERS INSTEAD OF CHUNK NUMBERS.
+
+Step 1: CREATE THE GOLDEN DATASET
+- Store the ideal answer for each evaluation question.
+- Construct answers using the original documents.
+- Write answers in a way that allows an LLM to break them
+  into smaller, independent factual claims.
+
+Step 2: RETRIEVE CHUNKS
+- Pass a question to the retriever.
+- The retriever searches the vector database.
+- It returns the top K relevant chunks.
+
+Step 3: BREAK THE IDEAL ANSWER INTO CLAIMS
+- Use an LLM to break the ideal answer into individual claims.
+- Each claim represents an important piece of information
+  required to answer the question.
+
+Step 4: CHECK WHETHER EACH CLAIM IS SUPPORTED
+- For every claim, check whether the retrieved chunks
+  contain information supporting that claim.
+- An LLM acts as a judge to perform this comparison.
+
+Step 5: COMPUTE CONTEXTUAL RECALL
+
+Formula:
+
+Contextual Recall =
+Number of supported claims /
+Total number of claims in the ideal answer
+
+EXAMPLE:
+
+Question: What is regression testing?
+
+Suppose the ideal answer contains three claims:
+
+Claim 1: Regression testing checks whether new changes
+         break existing functionality.
+
+Claim 2: It is performed after modifying the software.
+
+Claim 3: It ensures previously working features continue
+         to function correctly.
+
+Now suppose the retriever returns five chunks.
+
+The LLM judge checks whether those five chunks collectively
+provide support for each of the three claims.
+
+Suppose:
+- Claim 1: Supported.
+- Claim 2: Supported.
+- Claim 3: Not supported.
+
+Therefore:
+
+Contextual Recall = 2/3 = 0.67 (67%)
+
+WHY IS THIS APPROACH BETTER?
+
+Suppose we change our chunking strategy:
+- Change chunk_size.
+- Change chunk_overlap.
+
+The chunk boundaries and chunk numbers will change,
+but the ideal answer to our evaluation question remains
+the same.
+
+Therefore:
+- We do not need to recreate the Golden Dataset.
+- We simply retrieve the new chunks.
+- The LLM judge checks whether those chunks support
+  the existing ideal answer's claims.
+
+KEY DIFFERENCE:
+
+Traditional Recall@K:
+Stores relevant chunk numbers in the Golden Dataset.
+
+Contextual Recall:
+Stores ideal answers and evaluates whether the retrieved
+context supports the claims in those answers.
+
+MAIN ADVANTAGE:
+The Golden Dataset becomes independent of chunk boundaries,
+making experimentation with different chunking strategies
+much easier.
+
+=====================================================
+END OF NOTES
+=====================================================
+"""
+
+
+"""
+7. CONTEXTUAL PRECISION (DeepEval)
+-----------------------------------
+
+1. GOLDEN DATASET CREATION
+--------------------------
+- Same approach as Contextual Recall.
+- Store the question and its ideal answer.
+- The ideal answer is constructed using the knowledge base.
+- We do not store relevant chunk numbers.
+
+2. RETRIEVAL
+------------
+- The retriever receives the user's question.
+- It retrieves the top K chunks (e.g., 5 chunks).
+
+3. EVALUATING EACH RETRIEVED CHUNK
+-----------------------------------
+- An LLM judge evaluates each retrieved chunk.
+- It checks whether the chunk is relevant and helpful
+  in answering the user's question.
+- Each chunk is classified as relevant (1) or irrelevant (0).
+
+4. RANK-AWARE PRECISION
+-----------------------
+DeepEval uses Contextual Precision, which is rank-aware.
+
+This means:
+- It considers whether retrieved chunks are relevant.
+- It also considers the ORDER in which they are retrieved.
+- Relevant chunks appearing higher in the ranking receive
+  more credit than relevant chunks appearing lower.
+
+EXAMPLE:
+
+Suppose two retrievers return 5 chunks each.
+
+CASE A: Relevant chunks appear at the top.
+
+Ranking:       1    2    3    4    5
+Relevance:     1    1    0    0    0
+
+Stepwise Precision:
+               1/1, 2/2, 2/3, 2/4, 2/5
+
+Average Precision:
+               (1 + 1 + 0.67 + 0.50 + 0.40) / 5
+
+               = 0.714
+
+CASE B: Relevant chunks appear at the bottom.
+
+Ranking:       1    2    3    4    5
+Relevance:     0    0    0    1    1
+
+Stepwise Precision:
+               0/1, 0/2, 0/3, 1/4, 2/5
+
+Average Precision:
+               (0 + 0 + 0 + 0.25 + 0.40) / 5
+
+               = 0.13
+
+5. CONCLUSION
+-------------
+- Case A receives a higher score than Case B.
+- Both retrievers retrieved exactly two relevant chunks.
+- However, Case A ranked the relevant chunks higher.
+
+Therefore, Contextual Precision rewards retrievers that
+place relevant chunks higher in their retrieval ranking.
+
+KEY DIFFERENCE:
+
+Contextual Recall:
+Checks whether the retrieved context contains the
+information needed to answer the question.
+
+Contextual Precision:
+Checks whether the retrieved chunks are relevant and
+whether the relevant chunks appear higher in the ranking.
+
+=====================================================
+END OF NOTES
+=====================================================
+"""
