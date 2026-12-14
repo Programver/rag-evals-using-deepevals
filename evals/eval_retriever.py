@@ -61,3 +61,8 @@ evaluate(
         "golden_set": GOLDEN_PATH,
     },
 )
+"""
+So, here this hyperparameter are given because we want to show them in the Confident AI log base 
+But in retriever.py file, those hyperparameters are important and those values decide how our retriever is going to behave
+"""
+
