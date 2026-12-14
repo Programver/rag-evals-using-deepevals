@@ -1,0 +1,3 @@
+this file was Created by extracting all the chunks from the vector database and giving it to Claude 
+and instructing it to generate questions and attach relevant chunks to it This was done for each question one by one
+For total fifteen questions 
